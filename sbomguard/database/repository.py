@@ -256,6 +256,38 @@ async def save_scan_async(scan_dict: dict, tenant_id: str = "default") -> str:
         scan_id = scan_dict["id"]
         sbom_id = scan_dict["sbom_id"]
 
+        # Ensure parent ProjectModel and SBOMModel exist for PostgreSQL FK integrity
+        proj_res = await session.execute(
+            select(ProjectModel).where(ProjectModel.id == tenant_id)
+        )
+        if not proj_res.scalar_one_or_none():
+            session.add(
+                ProjectModel(
+                    id=tenant_id,
+                    name=f"Project {tenant_id}",
+                    description="Auto-generated project container",
+                )
+            )
+            await session.flush()
+
+        sbom_res = await session.execute(
+            select(SBOMModel).where(SBOMModel.id == sbom_id)
+        )
+        if not sbom_res.scalar_one_or_none():
+            session.add(
+                SBOMModel(
+                    id=sbom_id,
+                    project_id=tenant_id,
+                    name=scan_dict.get("sbom_name") or sbom_id,
+                    version="1",
+                    format="cyclonedx",
+                    component_count=scan_dict.get("total_components", 0),
+                    quality_score=0.0,
+                    sbom_data={"id": sbom_id, "components": []},
+                )
+            )
+            await session.flush()
+
         scanned_str = scan_dict.get("scanned_at")
         scanned_dt = (
             datetime.fromisoformat(scanned_str.replace("Z", "+00:00"))
