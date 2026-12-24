@@ -12,7 +12,6 @@
 [![Styling](https://img.shields.io/badge/styling-Tailwind%20CSS-38B2AC.svg)](https://tailwindcss.com/)
 [![DevSecOps](https://img.shields.io/badge/DevSecOps-SARIF%202.1.0%20%7C%20CISA%20KEV-brightgreen.svg)](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)
 [![Cloud Security](https://img.shields.io/badge/Cloud%20Security-Trivy%20%7C%20Syft%20%7C%20Checkov-00D9E8.svg)](./sbomguard/core/cloud_scanner.py)
-[![Tests](https://img.shields.io/badge/tests-125%20passed-success.svg)](./tests)
 
 ---
 
