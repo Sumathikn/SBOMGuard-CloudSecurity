@@ -4,6 +4,8 @@ Configures SQLAlchemy 2.0 async engine with connection pooling and
 graceful fallback for local development without running Docker containers.
 """
 import logging
+import os
+import sys
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
 from sqlalchemy.ext.asyncio import (
@@ -12,6 +14,7 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+from sqlalchemy.pool import NullPool
 from sqlalchemy import select
 from config.settings import (
     DATABASE_URL,
@@ -30,11 +33,22 @@ _session_factory: async_sessionmaker[AsyncSession] | None = None
 _is_fallback = False
 
 
+def _is_test_env() -> bool:
+    """Disable pooled async connections under pytest so asyncpg is not bound across closed loops."""
+    return "pytest" in sys.modules or "PYTEST_CURRENT_TEST" in os.environ
+
+
 def _create_engine_instance(url: str, is_sqlite: bool) -> AsyncEngine:
     if is_sqlite:
         return create_async_engine(
             url,
             connect_args={"check_same_thread": False},
+            echo=False,
+        )
+    if _is_test_env():
+        return create_async_engine(
+            url,
+            poolclass=NullPool,
             echo=False,
         )
     return create_async_engine(
