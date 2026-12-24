@@ -38,7 +38,7 @@ runs:
       shell: bash
       run: |
         pip install --upgrade pip
-        pip install -e ${{ github.action_path }}/../../../SBOMGuard/
+        pip install -e ${{ github.action_path }}/../../../
 
     - name: Execute Scan
       shell: bash

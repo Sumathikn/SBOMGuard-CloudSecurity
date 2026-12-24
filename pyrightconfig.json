@@ -1,9 +1,11 @@
 {
   "include": [
-    "SBOMGuard"
+    "sbomguard",
+    "config",
+    "tests"
   ],
   "extraPaths": [
-    "SBOMGuard"
+    "."
   ],
   "pythonPath": "/usr/local/bin/python3"
 }

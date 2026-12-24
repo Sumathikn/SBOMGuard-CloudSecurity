@@ -1,0 +1,94 @@
+name: SBOMGuard Cloud Deployment Security Gate
+
+on:
+  push:
+    branches: ["main", "develop"]
+  pull_request:
+    branches: ["main", "develop"]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  cloud-security-gate:
+    name: Container, IaC & Supply Chain Security Gate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Trivy, Syft, Checkov & SBOMGuard dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y wget apt-transport-https gnupg lsb-release
+          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sudo sh -s -- -b /usr/local/bin
+          curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sudo sh -s -- -b /usr/local/bin
+          pip install --upgrade pip checkov
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+
+      - name: Build application Docker image (if Dockerfile exists)
+        id: docker_build
+        run: |
+          if [ -f Dockerfile ]; then
+            docker build -t sbomguard-app:ci .
+            echo "built=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "built=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Scan Container Image with Trivy & Syft
+        if: steps.docker_build.outputs.built == 'true'
+        run: |
+          trivy image --format json --scanners vuln,misconfig --output trivy-report.json sbomguard-app:ci
+          syft sbomguard-app:ci -o cyclonedx-json > image-sbom.cdx.json
+
+      - name: Scan Infrastructure as Code with Checkov
+        run: |
+          mkdir -p iac_scan_results
+          checkov -d . -o json --quiet --compact > iac_scan_results/checkov.json || true
+
+      - name: Evaluate SBOMGuard Unified Cloud Deployment Gate
+        run: |
+          python - << 'EOF'
+          import json
+          from pathlib import Path
+          from sbomguard.core.cloud_scanner import (
+              parse_trivy_report,
+              parse_checkov_report,
+              compute_domain_risk,
+              evaluate_deployment_gate,
+          )
+
+          container_findings = []
+          trivy_file = Path("trivy-report.json")
+          if trivy_file.exists():
+              container_findings = parse_trivy_report(json.loads(trivy_file.read_text()))
+
+          iac_findings = []
+          checkov_file = Path("iac_scan_results/checkov.json")
+          if checkov_file.exists() and checkov_file.read_text().strip():
+              iac_findings = parse_checkov_report(json.loads(checkov_file.read_text()))
+
+          cont_risk, cont_counts = compute_domain_risk(container_findings)
+          iac_risk, iac_counts = compute_domain_risk(iac_findings)
+
+          gate = evaluate_deployment_gate(
+              container_risk=cont_risk if container_findings else 0.0,
+              iac_risk=iac_risk if iac_findings else 0.0,
+              critical_total=cont_counts["CRITICAL"] + iac_counts["CRITICAL"],
+              high_total=cont_counts["HIGH"] + iac_counts["HIGH"],
+              max_critical=0,
+              max_high=5,
+              max_deployment_risk=70.0,
+          )
+
+          print(json.dumps(gate, indent=2))
+          if gate["verdict"] != "PASS":
+              raise SystemExit("Cloud Deployment Gate FAILED: critical/high/risk threshold exceeded.")
+          EOF

@@ -48,7 +48,7 @@ jobs:
       - name: Install SBOMGuard CLI
         run: |
           pip install --upgrade pip
-          pip install -e SBOMGuard/
+          pip install -e .
 
       - name: Cache Vulnerability Feeds
         uses: actions/cache@v4
@@ -61,7 +61,7 @@ jobs:
       - name: Run SBOMGuard Scan & Gatekeeper
         id: sbomguard-scan
         run: |
-          MANIFEST="${{ inputs.manifest_path || 'SBOMGuard/data/sample/requirements.txt' }}"
+          MANIFEST="${{ inputs.manifest_path || 'data/sample/requirements.txt' }}"
           FAIL_ON="${{ inputs.fail_on || 'high' }}"
           MAX_CVSS="${{ inputs.max_cvss || '7.0' }}"
           

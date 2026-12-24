@@ -1,4 +1,5 @@
 services:
+  # ─── PostgreSQL 16 Database ───────────────────────────────────────────────
   postgres:
     image: postgres:16-alpine
     container_name: sbomguard-postgres
@@ -17,6 +18,7 @@ services:
       timeout: 5s
       retries: 5
 
+  # ─── Redis Caching & Queue ────────────────────────────────────────────────
   redis:
     image: redis:7-alpine
     container_name: sbomguard-redis
@@ -31,9 +33,10 @@ services:
       timeout: 3s
       retries: 5
 
+  # ─── SBOMGuard API Backend ────────────────────────────────────────────────
   api:
     build:
-      context: ./SBOMGuard
+      context: .
       dockerfile: Dockerfile
     container_name: sbomguard-api
     restart: unless-stopped
@@ -55,7 +58,7 @@ services:
       redis:
         condition: service_healthy
     volumes:
-      - ./SBOMGuard/data:/app/data
+      - ./data:/app/data
 
 volumes:
   postgres_data:

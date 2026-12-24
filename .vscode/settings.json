@@ -1,9 +1,9 @@
 {
   "python.defaultInterpreterPath": "/usr/local/bin/python3",
   "python.analysis.extraPaths": [
-    "${workspaceFolder}/SBOMGuard"
+    "${workspaceFolder}"
   ],
   "python.autoComplete.extraPaths": [
-    "${workspaceFolder}/SBOMGuard"
+    "${workspaceFolder}"
   ]
 }
