@@ -26,6 +26,9 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
 
+permissions:
+  contents: read
+
 jobs:
   gatekeep:
     name: SBOM Security Gate & SARIF Ingestion
