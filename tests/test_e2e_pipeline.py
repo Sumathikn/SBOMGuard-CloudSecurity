@@ -6,18 +6,21 @@ Vulnerability Batch Correlation -> CISA KEV & EPSS Enrichment -> Risk Assessment
 Policy Enforcement -> Remediation Guidance -> Git Patch Diff -> Version Drift Diffing -> SARIF Export.
 """
 import json
-import pytest
-from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import patch as mock_patch
 
-from sbomguard.core.generator import SBOMGenerator
-from sbomguard.core.vulnerability import VulnerabilityScanner
-from sbomguard.core.risk_scorer import RiskScorer
-from sbomguard.core.policy import SecurityPolicy, PolicyEngine, PolicyAction
+import httpx
+import pytest
+
 from sbomguard.core.attestation import attestation_engine
+from sbomguard.core.generator import SBOMGenerator
+from sbomguard.core.policy import PolicyAction, PolicyEngine, SecurityPolicy
 from sbomguard.core.remediation import remediation_engine
-from sbomguard.core.sbom_manager import SBOMManager
+from sbomguard.core.risk_scorer import RiskScorer
 from sbomguard.core.sarif import generate_sarif_report
-from sbomguard.models import Component, Severity
+from sbomguard.core.sbom_manager import SBOMManager
+from sbomguard.core.vulnerability import VulnerabilityScanner
+from sbomguard.models import Component
 
 
 class TestEndToEndPipeline:
@@ -82,8 +85,46 @@ class TestEndToEndPipeline:
             for c in sbom_res.get("components", [])
         ]
         scanner = VulnerabilityScanner()
+
+        def osv_response(_url, **kwargs):
+            queries = kwargs["json"]["queries"]
+            vulnerable = {
+                "id": "GHSA-v845-jxx5-vc9f",
+                "aliases": ["CVE-2023-43804"],
+                "summary": "urllib3 vulnerable to leakage of Proxy-Authorization header",
+                "affected": [
+                    {
+                        "ranges": [
+                            {
+                                "type": "ECOSYSTEM",
+                                "events": [
+                                    {"introduced": "0"},
+                                    {"fixed": "1.26.17"},
+                                ],
+                            }
+                        ]
+                    }
+                ],
+            }
+            response = MagicMock(spec=httpx.Response)
+            response.status_code = 200
+            response.json.return_value = {
+                "results": [
+                    {
+                        "vulns": (
+                            [vulnerable]
+                            if query["package"]["name"] == "urllib3"
+                            else []
+                        )
+                    }
+                    for query in queries
+                ]
+            }
+            return response
+
         try:
-            scan_raw = await scanner.scan_components_async(components)
+            with mock_patch("httpx.AsyncClient.post", side_effect=osv_response):
+                scan_raw = await scanner.scan_components_async(components)
         finally:
             scanner.close()
 
@@ -124,12 +165,17 @@ class TestEndToEndPipeline:
             vulns = ra.get("vulnerabilities", [])
             if not vulns:
                 continue
-            g = await remediation_engine.generate_guidance(
-                component_name=ra["component_name"],
-                current_version=ra["component_version"],
-                ecosystem="pypi",
-                vulnerabilities=vulns,
-            )
+            with mock_patch(
+                "sbomguard.core.remediation.registry_client.get_package_versions",
+                new_callable=AsyncMock,
+                return_value=["1.26.17", "1.26.18", "2.0.7"],
+            ):
+                g = await remediation_engine.generate_guidance(
+                    component_name=ra["component_name"],
+                    current_version=ra["component_version"],
+                    ecosystem="pypi",
+                    vulnerabilities=vulns,
+                )
             if g:
                 guidances.append(g)
 
