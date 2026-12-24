@@ -45,7 +45,7 @@ class CacheService:
         if r:
             try:
                 val = r.get(key)
-                if val:
+                if val is not None:
                     return json.loads(val)
             except Exception as e:
                 logger.debug(f"Redis get error for {key}: {e}")
@@ -70,8 +70,11 @@ class CacheService:
         r = get_redis_client()
         if r:
             try:
-                r.setex(key, ttl_seconds, serialized)
-                return
+                if ttl_seconds <= 0:
+                    r.delete(key)
+                else:
+                    r.setex(key, ttl_seconds, serialized)
+                    return
             except Exception as e:
                 logger.debug(f"Redis set error for {key}: {e}")
 
@@ -91,7 +94,13 @@ class CacheService:
 
     @staticmethod
     def clear() -> None:
-        """Clear all in-memory cache items."""
+        """Clear all cached items across Redis and in-memory fallback."""
+        r = get_redis_client()
+        if r:
+            try:
+                r.flushdb()
+            except Exception as e:
+                logger.debug(f"Redis flushdb error: {e}")
         _in_memory_cache.clear()
 
     @staticmethod

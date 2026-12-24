@@ -37,3 +37,41 @@ class TestCacheService:
         CacheService.clear()
         assert CacheService.get("k1") is None
         assert CacheService.get("k2") is None
+
+    def test_clear_and_zero_ttl_with_redis_backend(self, monkeypatch):
+        class FakeRedis:
+            def __init__(self):
+                self.store = {}
+
+            def ping(self):
+                return True
+
+            def get(self, key):
+                return self.store.get(key)
+
+            def setex(self, key, ttl, value):
+                if ttl <= 0:
+                    raise ValueError("invalid expire time in setex")
+                self.store[key] = value
+
+            def delete(self, *keys):
+                for key in keys:
+                    self.store.pop(key, None)
+
+            def flushdb(self):
+                self.store.clear()
+
+        fake = FakeRedis()
+        monkeypatch.setattr("sbomguard.core.cache.get_redis_client", lambda: fake)
+
+        CacheService.set("rk1", {"ok": True}, ttl_seconds=60)
+        assert CacheService.get("rk1") == {"ok": True}
+
+        CacheService.set("rk1", "expired", ttl_seconds=0)
+        time.sleep(0.01)
+        assert CacheService.get("rk1") is None
+
+        CacheService.set("rk2", 123, ttl_seconds=60)
+        CacheService.clear()
+        assert CacheService.get("rk2") is None
+        assert fake.store == {}
